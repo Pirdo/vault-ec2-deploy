@@ -1,0 +1,9 @@
+# Project Ignores
+secrets/
+
+# Terraform Ignores
+
+terraform.tfvars
+*.terraform.lock*
+*terraform.tfstate*
+.terraform/

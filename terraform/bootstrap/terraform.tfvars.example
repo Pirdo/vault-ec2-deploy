@@ -1,0 +1,12 @@
+aws_region   = "us-east-1"
+project_name = "vault"
+environment  = "production"
+
+common_tags = {
+  Owner      = "security-team"
+  CostCenter = "infra-security"
+}
+
+state_bucket_name       = "minha-empresa-vault-terraform-state"
+state_bucket_versioning = true
+dynamodb_table_name     = "vault-terraform-state-lock"
