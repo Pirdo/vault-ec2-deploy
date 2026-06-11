@@ -20,7 +20,7 @@ resource "aws_kms_alias" "terraform_state" {
 
 resource "aws_s3_bucket" "terraform_state" {
   bucket        = var.state_bucket_name
-  force_destroy = false # Protege contra deleção acidental
+  force_destroy = false 
 
   tags = {
     Name    = var.state_bucket_name

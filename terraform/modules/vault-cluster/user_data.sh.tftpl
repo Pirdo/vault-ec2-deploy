@@ -1,0 +1,54 @@
+#!/bin/bash
+set -euo pipefail
+exec > /var/log/cloud-init-vault.log 2>&1
+
+# Disable swap — required for Vault performance
+swapoff -a
+sed -i '/[[:space:]]swap[[:space:]]/d' /etc/fstab
+
+# Set hostname
+hostnamectl set-hostname "${hostname}"
+echo "127.0.0.1  ${hostname}" >> /etc/hosts
+
+# Wait for both extra NVMe disks to appear (data + logs EBS volumes)
+# On Nitro instances /dev/sdb and /dev/sdc appear as /dev/nvme1n1 and /dev/nvme2n1
+for i in $(seq 1 60); do
+  EXTRA=$(lsblk -dpno NAME | grep -E '^/dev/nvme[1-9]n[0-9]+' | sort || true)
+  COUNT=$(echo "$EXTRA" | grep -c . || true)
+  [ "$COUNT" -ge 2 ] && break
+  sleep 2
+done
+
+if [ "$(echo "$EXTRA" | grep -c .)" -lt 2 ]; then
+  echo "ERROR: timed out waiting for EBS volumes" >&2
+  exit 1
+fi
+
+DATA_DISK=$(echo "$EXTRA" | sed -n '1p')
+LOG_DISK=$(echo "$EXTRA" | sed -n '2p')
+
+# Format as XFS (matches RHEL production standard)
+mkfs.xfs -f "$DATA_DISK"
+mkfs.xfs -f "$LOG_DISK"
+
+mkdir -p /opt/vault/data /var/log/vault
+
+# Use UUID-based fstab entries for robustness across reboots
+DATA_UUID=$(blkid -s UUID -o value "$DATA_DISK")
+LOG_UUID=$(blkid -s UUID -o value "$LOG_DISK")
+
+echo "UUID=$DATA_UUID  /opt/vault/data  xfs  defaults,nofail  0 2" >> /etc/fstab
+echo "UUID=$LOG_UUID   /var/log/vault   xfs  defaults,nofail  0 2" >> /etc/fstab
+
+mount -a
+
+# Permissions matching Vault's expected ownership (vault user added during install)
+chmod 700 /opt/vault/data
+
+# firewalld — only 8200/TCP, 8201/TCP, and SSH (22 is open by default in the default zone)
+systemctl enable --now firewalld
+firewall-cmd --permanent --add-port=8200/tcp
+firewall-cmd --permanent --add-port=8201/tcp
+firewall-cmd --reload
+
+echo "vault-bootstrap: completed successfully"
