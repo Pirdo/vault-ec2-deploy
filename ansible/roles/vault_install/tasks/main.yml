@@ -1,0 +1,164 @@
+---
+# Role: vault_install
+# Instala e configura o Vault Enterprise em cada nó.
+#
+# Etapas:
+#   1. Cria grupo e usuário vault (system)
+#   2. Cria diretórios necessários
+#   3. Copia e instala RPM do Vault Enterprise
+#   4. Copia certificados TLS e licença
+#   5. Distribui config pré-montada (vault_config_file por nó)
+#   6. Copia vault.env e vault.service
+#   7. Aplica permissões corretas
+#   8. Habilita e inicia o serviço
+
+# ------------------------------------------------------------------
+# Usuário e grupo vault
+# ------------------------------------------------------------------
+- name: Criar grupo vault
+  group:
+    name: vault
+    system: true
+
+- name: Criar usuário vault
+  user:
+    name: vault
+    group: vault
+    system: true
+    shell: /bin/false
+    home: /etc/vault.d
+    create_home: false
+    comment: "HashiCorp Vault"
+
+# ------------------------------------------------------------------
+# Diretórios
+# ------------------------------------------------------------------
+- name: Criar diretórios do Vault
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: vault
+    group: vault
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ vault_config_dir }}", mode: "0750" }
+    - { path: "{{ vault_install_dir }}", mode: "0750" }
+    - { path: "{{ vault_data_dir }}", mode: "0700" }
+    - { path: "{{ vault_log_dir }}", mode: "0750" }
+
+# ------------------------------------------------------------------
+# RPM do Vault Enterprise
+# ------------------------------------------------------------------
+- name: Copiar vault-enterprise.rpm para o nó
+  copy:
+    src: "{{ vault_rpm_path }}"
+    dest: /tmp/vault-enterprise.rpm
+    mode: "0644"
+
+- name: Instalar Vault Enterprise via rpm
+  command: rpm -ivh --nodeps --replacepkgs --replacefiles /tmp/vault-enterprise.rpm
+  register: vault_rpm_install
+  changed_when: '"already installed" not in vault_rpm_install.stdout'
+  failed_when: >
+    vault_rpm_install.rc != 0 and
+    "already installed" not in vault_rpm_install.stdout
+
+- name: Reaplicar contextos SELinux após instalação do RPM
+  command: restorecon -F -R -v /usr/bin/vault
+  changed_when: false
+
+# ------------------------------------------------------------------
+# Certificados TLS e licença
+# ------------------------------------------------------------------
+- name: Copiar CA certificate
+  copy:
+    src: "{{ vault_secrets_dir }}/ca.pub"
+    dest: "{{ vault_config_dir }}/ca.pub"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+- name: Copiar certificado público do Vault
+  copy:
+    src: "{{ vault_secrets_dir }}/vault-public.pub"
+    dest: "{{ vault_config_dir }}/vault-public.pub"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+- name: Copiar chave privada do Vault
+  copy:
+    src: "{{ vault_secrets_dir }}/vault-private.key"
+    dest: "{{ vault_config_dir }}/vault-private.key"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+- name: Copiar licença do Vault Enterprise
+  copy:
+    src: "{{ vault_secrets_dir }}/vault.hclic"
+    dest: "{{ vault_config_dir }}/vault.hclic"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+# ------------------------------------------------------------------
+# Configuração por nó (pré-montada em config/environments/)
+# ------------------------------------------------------------------
+- name: Distribuir config do Vault para o nó
+  copy:
+    src: "{{ vault_config_base_dir }}/{{ vault_config_file }}"
+    dest: "{{ vault_config_dir }}/config.hcl"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+# ------------------------------------------------------------------
+# vault.env
+# ------------------------------------------------------------------
+- name: Copiar vault.env
+  copy:
+    src: vault.env
+    dest: "{{ vault_config_dir }}/vault.env"
+    owner: vault
+    group: vault
+    mode: "0640"
+
+# ------------------------------------------------------------------
+# Serviço systemd
+# ------------------------------------------------------------------
+- name: Copiar vault.service para systemd
+  copy:
+    src: vault.service
+    dest: /etc/systemd/system/vault.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Executar systemctl daemon-reload
+  systemd:
+    daemon_reload: true
+
+# ------------------------------------------------------------------
+# Reaplicar contextos SELinux após instalação completa
+# Garante contextos corretos independente do timing de montagem do EBS
+# ------------------------------------------------------------------
+- name: Reaplicar contextos SELinux em todos os diretórios do Vault
+  command: "restorecon -FRv {{ item }}"
+  loop:
+    - /usr/bin/vault
+    - /etc/vault.d
+    - /opt/vault
+    - /var/log/vault
+  changed_when: false
+  failed_when: false
+
+- name: Habilitar serviço vault
+  systemd:
+    name: vault
+    enabled: true
+
+- name: Iniciar serviço vault
+  systemd:
+    name: vault
+    state: started
