@@ -1,0 +1,27 @@
+---
+# Playbook 02 — Instalação e configuração do Vault Enterprise
+#
+# O que faz:
+#   - Cria usuário e grupo vault (system)
+#   - Cria diretórios: /etc/vault.d, /etc/vault, /opt/vault/data, /var/log/vault
+#   - Instala o RPM do Vault Enterprise (sem internet — copiado do bastion)
+#   - Distribui certificados TLS e licença de secrets/
+#   - Distribui config pré-montada por nó (vault_config_file no inventory)
+#   - Configura vault.env e vault.service
+#   - Habilita e inicia o serviço vault
+#
+# Pré-requisito:
+#   1. Copiar RPM do bastion:
+#        scp ec2-user@<BASTION_IP>:/tmp/vault-enterprise.rpm ansible/files/
+#   2. Garantir que secrets/ contém: ca.pub, vault-public.pub, vault-private.key, vault.hclic
+#   3. Garantir que config/environments/<env>/ contém os .hcl por nó
+#   4. Preencher bastion_ip no inventory correspondente
+#   5. Executar 01-selinux.yml antes deste playbook
+
+- name: Instalar e configurar Vault Enterprise
+  hosts: all
+  become: true
+  gather_facts: false
+
+  roles:
+      - vault_install
