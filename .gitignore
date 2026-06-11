@@ -1,5 +1,9 @@
-# Project Ignores
-secrets/
+# Project Ignores — segredos ignorados, exceto o README
+secrets/*
+!secrets/README.md
+
+# OS
+.DS_Store
 
 # Terraform Ignores
 
@@ -7,3 +11,13 @@ terraform.tfvars
 *.terraform.lock*
 *terraform.tfstate*
 .terraform/
+
+# Ansible — inventários reais (commitar apenas *.example)
+ansible/inventory/*.yml
+
+# Vault — configs de nó reais (commitar apenas *.example)
+config/environments/**/*.hcl
+
+# Binários — coletar do bastion (ver ansible/README.md)
+ansible/files/vault-enterprise.rpm
+ansible/files/selinux-packages/selinux-pkgs/*.rpm
