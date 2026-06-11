@@ -1,0 +1,11 @@
+aws_region          = "us-east-1"
+project_name        = "vault"
+key_pair_public_key = "ssh-rsa AAAA... user@host"
+admin_cidr          = "203.0.113.10/32"
+
+# VPC Peering with production — fill in after running prod apply:
+#   terraform output vpc_id           -> prod_vpc_id
+#   terraform output private_route_table_ids -> prod_private_route_table_ids
+prod_vpc_id                  = "vpc-xxxxxxxxxxxxxxxxx"
+prod_vpc_cidr                = "10.0.0.0/16"
+prod_private_route_table_ids = ["rtb-xxxxxxxxxxxxxxxxx", "rtb-yyyyyyyyyyyyyyyyy", "rtb-zzzzzzzzzzzzzzzzz"]
