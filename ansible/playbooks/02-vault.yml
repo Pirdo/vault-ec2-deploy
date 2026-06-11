@@ -1,24 +1,24 @@
 ---
-# Playbook 02 — Instalação e configuração do Vault Enterprise
+# Playbook 02 — Vault Enterprise installation and configuration
 #
-# O que faz:
-#   - Cria usuário e grupo vault (system)
-#   - Cria diretórios: /etc/vault.d, /etc/vault, /opt/vault/data, /var/log/vault
-#   - Instala o RPM do Vault Enterprise (sem internet — copiado do bastion)
-#   - Distribui certificados TLS e licença de secrets/
-#   - Distribui config pré-montada por nó (vault_config_file no inventory)
-#   - Configura vault.env e vault.service
-#   - Habilita e inicia o serviço vault
+# What it does:
+#   - Creates the vault user and group (system)
+#   - Creates directories: /etc/vault.d, /etc/vault, /opt/vault/data, /var/log/vault
+#   - Installs the Vault Enterprise RPM (no internet — copied from the bastion)
+#   - Distributes TLS certificates and license from secrets/
+#   - Distributes the pre-built per-node config (vault_config_file in the inventory)
+#   - Configures vault.env and vault.service
+#   - Enables and starts the vault service
 #
-# Pré-requisito:
-#   1. Copiar RPM do bastion:
+# Prerequisites:
+#   1. Copy the RPM from the bastion:
 #        scp ec2-user@<BASTION_IP>:/tmp/vault-enterprise.rpm ansible/files/
-#   2. Garantir que secrets/ contém: ca.pub, vault-public.pub, vault-private.key, vault.hclic
-#   3. Garantir que config/environments/<env>/ contém os .hcl por nó
-#   4. Preencher bastion_ip no inventory correspondente
-#   5. Executar 01-selinux.yml antes deste playbook
+#   2. Ensure secrets/ contains: ca.pub, vault-public.pub, vault-private.key, vault.hclic
+#   3. Ensure config/environments/<env>/ contains the per-node .hcl files
+#   4. Set bastion_ip in the corresponding inventory
+#   5. Run 01-selinux.yml before this playbook
 
-- name: Instalar e configurar Vault Enterprise
+- name: Install and configure Vault Enterprise
   hosts: all
   become: true
   gather_facts: false

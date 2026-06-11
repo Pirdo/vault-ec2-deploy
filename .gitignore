@@ -1,4 +1,4 @@
-# Project Ignores — segredos ignorados, exceto o README
+# Project Ignores — secrets ignored, except the README
 secrets/*
 !secrets/README.md
 
@@ -12,12 +12,12 @@ terraform.tfvars
 *terraform.tfstate*
 .terraform/
 
-# Ansible — inventários reais (commitar apenas *.example)
+# Ansible — real inventories (commit only *.example)
 ansible/inventory/*.yml
 
-# Vault — configs de nó reais (commitar apenas *.example)
+# Vault — real per-node configs (commit only *.example)
 config/environments/**/*.hcl
 
-# Binários — coletar do bastion (ver ansible/README.md)
+# Binaries — fetch from the bastion (see ansible/README.md)
 ansible/files/vault-enterprise.rpm
 ansible/files/selinux-packages/selinux-pkgs/*.rpm

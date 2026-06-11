@@ -8,10 +8,10 @@ terraform {
     }
   }
 
-  # Backend local — intencional para este stage (inicialmente comentado).
-  # Após o apply, será migrado para S3 com o comando:
+  # Local backend — intentional for this stage (initially commented out).
+  # After the apply, it is migrated to S3 with:
   #   terraform init -migrate-state
-  
+
   backend "s3" {
     bucket         = aws_s3_bucket.terraform_state.id
     key            = "vault-enterprise/bootstrap/terraform.tfstate"

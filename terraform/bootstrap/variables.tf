@@ -1,40 +1,40 @@
 variable "aws_region" {
-  description = "Região AWS."
+  description = "AWS region."
   type        = string
   default     = "us-east-1"
 }
 
 variable "project_name" {
-  description = "Nome do projeto, usado como prefixo nos recursos."
+  description = "Project name, used as a prefix on resources."
   type        = string
   default     = "vault"
 }
 
 variable "environment" {
-  description = "Nome do ambiente (ex: production, staging)."
+  description = "Environment name (e.g. production, staging)."
   type        = string
   default     = "production"
 }
 
 variable "common_tags" {
-  description = "Tags adicionais aplicadas a todos os recursos."
+  description = "Additional tags applied to all resources."
   type        = map(string)
   default     = {}
 }
 
 variable "state_bucket_name" {
-  description = "Nome do bucket S3 para armazenar o Terraform state (globalmente único)."
+  description = "Name of the S3 bucket that stores the Terraform state (globally unique)."
   type        = string
 }
 
 variable "state_bucket_versioning" {
-  description = "Habilitar versionamento no bucket de state (recomendado — permite recuperar states anteriores)."
+  description = "Enable versioning on the state bucket (recommended — allows recovering previous states)."
   type        = bool
   default     = true
 }
 
 variable "dynamodb_table_name" {
-  description = "Nome da tabela DynamoDB para lock do Terraform state."
+  description = "Name of the DynamoDB table for Terraform state locking."
   type        = string
   default     = "vault-terraform-state-lock"
 }
