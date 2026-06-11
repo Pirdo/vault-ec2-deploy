@@ -1,40 +1,40 @@
 ---
 # Role: vault_selinux
-# Instala as politicas SELinux necessarias para o Vault Enterprise rodar
-# em modo enforcing no RHEL 9.
+# Installs the SELinux policies required for Vault Enterprise to run
+# in enforcing mode on RHEL 9.
 #
-# Etapas:
-#   1. Cria diretorio de build remoto
-#   2. Copia selinux-config/policies/ para o no
-#   3. Copia e instala pacotes SELinux via RPM (sem internet)
-#   4. Substitui placeholder de versao em vault.te
-#   5. Compila e instala politica base HashiCorp (vault.pp)
-#   6. Labela porta 8201
-#   7. Instala modulo vault_rhel9_fix (correcoes especificas RHEL 9)
-#   8. Executa restorecon
+# Steps:
+#   1. Create the remote build directory
+#   2. Copy selinux-config/policies/ to the node
+#   3. Copy and install the SELinux packages via RPM (no internet)
+#   4. Replace the version placeholder in vault.te
+#   5. Build and install the HashiCorp base policy (vault.pp)
+#   6. Label port 8201
+#   7. Install the vault_rhel9_fix module (RHEL 9-specific fixes)
+#   8. Run restorecon
 
-- name: Criar diretorio de build SELinux
+- name: Create SELinux build directory
   file:
     path: "{{ vault_selinux_build_dir }}"
     state: directory
     mode: "0755"
 
-- name: Criar diretorio de staging para pacotes
+- name: Create staging directory for packages
   file:
     path: "{{ vault_selinux_packages_remote }}"
     state: directory
     mode: "0755"
 
 # ------------------------------------------------------------------
-# Pacotes SELinux (sem acesso a internet — distribuidos do MacBook)
+# SELinux packages (no internet access — distributed from the MacBook)
 # ------------------------------------------------------------------
-- name: Copiar pacotes SELinux para o no
+- name: Copy SELinux packages to the node
   copy:
     src: "{{ vault_selinux_packages_dir }}/"
     dest: "{{ vault_selinux_packages_remote }}/"
     mode: "0644"
 
-- name: Instalar pacotes SELinux via rpm
+- name: Install SELinux packages via rpm
   shell: >
     rpm -ivh --nodeps --replacepkgs
     $(ls {{ vault_selinux_packages_remote }}/*.rpm | grep -v '\.i686\.rpm$')
@@ -43,34 +43,34 @@
   failed_when: rpm_install.rc != 0 and "already installed" not in rpm_install.stdout
 
 # ------------------------------------------------------------------
-# Politica base HashiCorp + vault_rhel9_fix
+# HashiCorp base policy + vault_rhel9_fix
 # ------------------------------------------------------------------
-- name: Copiar selinux-config/policies para o no
+- name: Copy selinux-config/policies to the node
   copy:
     src: "{{ vault_selinux_source_dir }}/"
     dest: "{{ vault_selinux_build_dir }}/"
     mode: preserve
     force: true
 
-- name: Substituir placeholder VERSION em vault.te
+- name: Replace the VERSION placeholder in vault.te
   replace:
     path: "{{ vault_selinux_build_dir }}/vault.te"
     regexp: '#VERSION#'
     replace: "{{ vault_selinux_version }}"
 
-- name: Compilar politica SELinux vault.pp
+- name: Build the vault.pp SELinux policy
   command: make -f /usr/share/selinux/devel/Makefile vault.pp
   args:
     chdir: "{{ vault_selinux_build_dir }}"
   register: make_result
   changed_when: '"Nothing to be done" not in make_result.stdout'
 
-- name: Instalar modulo vault (politica base HashiCorp)
+- name: Install the vault module (HashiCorp base policy)
   command: semodule -i vault.pp
   args:
     chdir: "{{ vault_selinux_build_dir }}"
 
-- name: Labeling da porta 8201 como vault_cluster_port_t
+- name: Label port 8201 as vault_cluster_port_t
   command: semanage port -a -t vault_cluster_port_t -p tcp 8201
   register: port_label
   failed_when: >
@@ -80,58 +80,58 @@
   changed_when: port_label.rc == 0
 
 # ------------------------------------------------------------------
-# Modulo vault_rhel9_fix (correcoes especificas para RHEL 9)
+# vault_rhel9_fix module (RHEL 9-specific fixes)
 # ------------------------------------------------------------------
-- name: Compilar vault_rhel9_fix.te
+- name: Build vault_rhel9_fix.te
   command: >
     checkmodule -M -m
     -o {{ vault_selinux_build_dir }}/vault_rhel9_fix.mod
     {{ vault_selinux_build_dir }}/vault_rhel9_fix.te
 
-- name: Empacotar vault_rhel9_fix.pp
+- name: Package vault_rhel9_fix.pp
   command: >
     semodule_package
     -o {{ vault_selinux_build_dir }}/vault_rhel9_fix.pp
     -m {{ vault_selinux_build_dir }}/vault_rhel9_fix.mod
 
-- name: Instalar modulo vault_rhel9_fix
+- name: Install the vault_rhel9_fix module
   command: semodule -i {{ vault_selinux_build_dir }}/vault_rhel9_fix.pp
 
 # ------------------------------------------------------------------
-# Aplicar contextos SELinux corretos nos diretorios do Vault
+# Apply the correct SELinux contexts on the Vault directories
 # ------------------------------------------------------------------
-- name: Aplicar contextos SELinux — /usr/bin/vault
+- name: Apply SELinux contexts — /usr/bin/vault
   command: restorecon -F -R -v /usr/bin/vault
   failed_when: false
 
-- name: Aplicar contextos SELinux — /etc/vault.d
+- name: Apply SELinux contexts — /etc/vault.d
   command: restorecon -F -R -v /etc/vault.d
   failed_when: false
 
-- name: Aplicar contextos SELinux — /opt/vault
+- name: Apply SELinux contexts — /opt/vault
   command: restorecon -F -R -v /opt/vault
   failed_when: false
 
-- name: Aplicar contextos SELinux — /var/log/vault
+- name: Apply SELinux contexts — /var/log/vault
   command: restorecon -F -R -v /var/log/vault
   failed_when: false
 
 # ------------------------------------------------------------------
-# Verificacao
+# Verification
 # ------------------------------------------------------------------
-- name: Verificar modulos vault instalados
+- name: Check installed vault modules
   command: semodule -lfull
   register: semodule_list
   changed_when: false
 
-- name: Confirmar modulo vault presente
+- name: Confirm the vault module is present
   assert:
     that: '"vault" in semodule_list.stdout'
-    fail_msg: "Modulo vault NAO encontrado. Verificar logs acima."
-    success_msg: "Modulo vault instalado com sucesso."
+    fail_msg: "vault module NOT found. Check the logs above."
+    success_msg: "vault module installed successfully."
 
-- name: Confirmar modulo vault_rhel9_fix presente
+- name: Confirm the vault_rhel9_fix module is present
   assert:
     that: '"vault_rhel9_fix" in semodule_list.stdout'
-    fail_msg: "Modulo vault_rhel9_fix NAO encontrado. Verificar logs acima."
-    success_msg: "Modulo vault_rhel9_fix instalado com sucesso."
+    fail_msg: "vault_rhel9_fix module NOT found. Check the logs above."
+    success_msg: "vault_rhel9_fix module installed successfully."

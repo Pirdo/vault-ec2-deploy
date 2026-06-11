@@ -1,54 +1,54 @@
 # terraform
 
-Provisionamento da infraestrutura AWS dos três clusters Vault (production, DR, nonprod).
-State remoto em S3 + lock em DynamoDB (criados pelo `bootstrap`).
+AWS infrastructure provisioning for the three Vault clusters (production, DR, nonprod).
+Remote state in S3 + locking in DynamoDB (created by `bootstrap`).
 
-## Estrutura
+## Structure
 
 ```
 terraform/
-├── bootstrap/         # Backend de state: bucket S3 + DynamoDB + KMS (rodar 1ª vez)
+├── bootstrap/         # State backend: S3 bucket + DynamoDB + KMS (run first)
 ├── environments/
-│   ├── production/    # 6 nós (3 voters + 3 non-voters) — VPC 10.0.0.0/16
-│   ├── dr/            # 3 nós voters — VPC 10.1.0.0/16 (peering com prod)
-│   └── nonprod/       # 3 nós voters — VPC 10.2.0.0/16
+│   ├── production/    # 6 nodes (3 voters + 3 non-voters) — VPC 10.0.0.0/16
+│   ├── dr/            # 3 voter nodes — VPC 10.1.0.0/16 (peered with prod)
+│   └── nonprod/       # 3 voter nodes — VPC 10.2.0.0/16
 └── modules/
-    ├── networking/    # VPC, subnets pub/priv, IGW, route tables, security groups, peering
-    ├── bastion/       # EC2 bastion em subnet pública + Elastic IP (RHEL 9)
-    ├── vault-cluster/ # EC2 dos nós Vault + EBS (data/logs) + placement group (RHEL 9)
-    └── load-balancer/ # NLB interno fronteando a API (8200) dos nós
+    ├── networking/    # VPC, public/private subnets, IGW, route tables, security groups, peering
+    ├── bastion/       # Bastion EC2 in a public subnet + Elastic IP (RHEL 9)
+    ├── vault-cluster/ # Vault node EC2 + EBS (data/logs) + placement group (RHEL 9)
+    └── load-balancer/ # Internal NLB fronting the node API (8200)
 ```
 
-## Componentes
+## Components
 
-| Componente | Descrição |
+| Component | Description |
 |---|---|
-| `bootstrap` | Cria o bucket S3 (versionado, SSE-KMS, sem acesso público) e a tabela DynamoDB de lock. Roda uma única vez, antes de tudo. |
-| `environments/<env>` | Compõe os módulos para um ambiente. Define VPC CIDR, AZs, topologia de nós e tipos de instância. Cada um tem seu próprio `terraform.tfvars`. |
-| `modules/networking` | Rede base: VPC, 3 subnets privadas + 3 públicas, IGW, route tables e os security groups do bastion e dos nós. Configura VPC peering via `peer_vpc_cidr`. |
-| `modules/bastion` | Host de salto (único ponto de entrada SSH) em subnet pública com EIP. |
-| `modules/vault-cluster` | Instâncias EC2 dos nós Vault em subnets privadas, com volumes EBS dedicados para dados (Raft) e logs. |
-| `modules/load-balancer` | Network Load Balancer interno distribuindo tráfego da API Vault entre os nós. |
+| `bootstrap` | Creates the S3 bucket (versioned, SSE-KMS, no public access) and the DynamoDB lock table. Runs once, before everything else. |
+| `environments/<env>` | Composes the modules for an environment. Defines the VPC CIDR, AZs, node topology and instance types. Each one has its own `terraform.tfvars`. |
+| `modules/networking` | Base network: VPC, 3 private + 3 public subnets, IGW, route tables and the bastion and node security groups. Sets up VPC peering via `peer_vpc_cidr`. |
+| `modules/bastion` | Jump host (the single SSH entry point) in a public subnet with an EIP. |
+| `modules/vault-cluster` | Vault node EC2 instances in private subnets, with dedicated EBS volumes for data (Raft) and logs. |
+| `modules/load-balancer` | Internal Network Load Balancer distributing Vault API traffic across the nodes. |
 
-## Uso
+## Usage
 
 ```bash
-# 1. Backend de state (uma vez por conta AWS)
+# 1. State backend (once per AWS account)
 cd terraform/bootstrap
-cp terraform.tfvars.example terraform.tfvars   # preencher
+cp terraform.tfvars.example terraform.tfvars   # fill in
 terraform init && terraform apply
 
-# 2. Provisionar um ambiente
+# 2. Provision an environment
 cd ../environments/production
-cp terraform.tfvars.example terraform.tfvars    # preencher
+cp terraform.tfvars.example terraform.tfvars    # fill in
 terraform init && terraform apply
 
-# IPs dos nós e do bastion saem nos outputs — usar para preencher o inventory Ansible
+# Node and bastion IPs come out in the outputs — use them to fill the Ansible inventory
 terraform output
 ```
 
-> Ordem do peering DR↔prod: aplicar `production` primeiro, copiar os outputs
-> (`vpc_id`, `private_route_table_ids`) para o `terraform.tfvars` do `dr`, então aplicar `dr`.
+> DR↔prod peering order: apply `production` first, copy its outputs
+> (`vpc_id`, `private_route_table_ids`) into the `dr` `terraform.tfvars`, then apply `dr`.
 
-Os arquivos `terraform.tfvars` reais e o `.terraform/`/state são gitignored — apenas os
-`terraform.tfvars.example` são versionados.
+The real `terraform.tfvars` files and `.terraform/`/state are gitignored — only the
+`terraform.tfvars.example` files are versioned.

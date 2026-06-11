@@ -1,14 +1,14 @@
-# Template de config de nó VOTER — ambiente production (EXEMPLO)
+# VOTER node config template — production environment (EXAMPLE)
 #
-# Crie um arquivo por nó voter listado no inventory, ex:
+# Create one file per voter node listed in the inventory, e.g.:
 #   cp config-voter.hcl.example config-voter-1.hcl
 #
-# Substitua os placeholders:
-#   <NODE_PRIVATE_IP> — IP privado deste nó (obter via terraform output)
-#   <NODE_ID>         — id único do nó no cluster Raft (ex: vault1, vault2, ...)
+# Replace the placeholders:
+#   <NODE_PRIVATE_IP> — private IP of this node (get it via terraform output)
+#   <NODE_ID>         — unique node id in the Raft cluster (e.g. vault1, vault2, ...)
 #
-# O bloco retry_join deve ser repetido uma vez para CADA nó do cluster
-# (inclusive este), apontando para o IP privado de cada peer.
+# The retry_join block must be repeated once for EACH node in the cluster
+# (including this one), pointing to each peer's private IP.
 
 api_addr = "https://<NODE_PRIVATE_IP>:8200"
 cluster_addr = "https://<NODE_PRIVATE_IP>:8201"
@@ -30,7 +30,7 @@ storage "raft" {
   node_id = "<NODE_ID>"
   autopilot_redundancy_zone = "zone1"
 
-  # Repita um bloco retry_join para cada nó do cluster (inclusive este nó).
+  # Repeat one retry_join block for each node in the cluster (including this node).
   retry_join {
     leader_api_addr     = "https://<PEER_PRIVATE_IP>:8200"
     leader_ca_cert_file = "/etc/vault.d/ca.pub"

@@ -1,19 +1,19 @@
 ---
-# Playbook 01 — Políticas SELinux para Vault Enterprise no RHEL 9
+# Playbook 01 — SELinux policies for Vault Enterprise on RHEL 9
 #
-# O que faz:
-#   - Instala pacotes de build SELinux (sem internet — RPMs copiados do bastion)
-#   - Compila e instala a política base HashiCorp (vault.pp)
-#   - Compila e instala o módulo vault_rhel9_fix (correções específicas RHEL 9)
-#   - Labela a porta 8201 como vault_cluster_port_t
-#   - Aplica restorecon nos diretórios do Vault
+# What it does:
+#   - Installs SELinux build packages (no internet — RPMs copied from the bastion)
+#   - Builds and installs the HashiCorp base policy (vault.pp)
+#   - Builds and installs the vault_rhel9_fix module (RHEL 9-specific fixes)
+#   - Labels port 8201 as vault_cluster_port_t
+#   - Runs restorecon on the Vault directories
 #
-# Pré-requisito:
-#   1. Copiar pacotes SELinux do bastion:
+# Prerequisites:
+#   1. Copy the SELinux packages from the bastion:
 #        scp -r ec2-user@<BASTION_IP>:/tmp/selinux-pkgs/ ansible/files/selinux-packages/
-#   2. Preencher bastion_ip no inventory correspondente
+#   2. Set bastion_ip in the corresponding inventory
 
-- name: Instalar políticas SELinux para Vault Enterprise
+- name: Install SELinux policies for Vault Enterprise
   hosts: all
   become: true
   gather_facts: false

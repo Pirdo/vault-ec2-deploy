@@ -1,56 +1,57 @@
 # selinux-config
 
-Política SELinux para o Vault Enterprise em RHEL 9. Consolida os arquivos de política e os scripts de build/instalação em um único lugar.
+SELinux policy for Vault Enterprise on RHEL 9. Consolidates the policy files and the build/install
+scripts in a single place.
 
-## Estrutura
+## Structure
 
 ```
 selinux-config/
-├── package.sh            # Instala dependências e executa vault.sh
-├── vault.sh              # Compila e instala os módulos SELinux
+├── package.sh            # Installs dependencies and runs vault.sh
+├── vault.sh              # Builds and installs the SELinux modules
 └── policies/
-    ├── vault.te          # Política principal (domínio vault_t)
-    ├── vault.fc          # File contexts — associa caminhos aos tipos SELinux
-    ├── vault.if          # Interface — expõe macros para outros módulos
-    └── vault_rhel9_fix.te  # Correções específicas para RHEL 9
+    ├── vault.te          # Main policy (vault_t domain)
+    ├── vault.fc          # File contexts — map paths to SELinux types
+    ├── vault.if          # Interface — exposes macros for other modules
+    └── vault_rhel9_fix.te  # RHEL 9-specific fixes
 ```
 
 ---
 
-## Arquivos
+## Files
 
 ### `package.sh`
 
-Ponto de entrada. Responsável por:
+Entry point. Responsible for:
 
-1. Instalar as dependências de build via `yum` (`policycoreutils-devel`, `setools-console`, `rpm-build`, `selinux-policy-devel`, `selinux-policy-targeted`)
-2. Substituir o placeholder `#VERSION#` em `policies/vault.te` pela versão definida em `HC_VERSION`
-3. Chamar `vault.sh` para compilar e instalar os módulos
+1. Installing the build dependencies via `yum` (`policycoreutils-devel`, `setools-console`, `rpm-build`, `selinux-policy-devel`, `selinux-policy-targeted`)
+2. Replacing the `#VERSION#` placeholder in `policies/vault.te` with the version set in `HC_VERSION`
+3. Calling `vault.sh` to build and install the modules
 
 ### `vault.sh`
 
-Executa a pipeline completa de build e instalação:
+Runs the full build and install pipeline:
 
-1. Compila `vault.te` -> `vault.pp` via `make`
-2. Instala o módulo principal com `semodule -i vault.pp`
-3. Gera a man page com `sepolicy manpage`
-4. Executa `restorecon` nos diretórios do Vault (`/usr/bin/vault`, `/var/log/vault`, `/opt/vault`, `/etc/vault.d`)
-5. Registra a porta 8201 com `semanage port`
-6. Compila e instala `vault_rhel9_fix.te` via `checkmodule` + `semodule_package` + `semodule -i`
+1. Builds `vault.te` -> `vault.pp` via `make`
+2. Installs the main module with `semodule -i vault.pp`
+3. Generates the man page with `sepolicy manpage`
+4. Runs `restorecon` on the Vault directories (`/usr/bin/vault`, `/var/log/vault`, `/opt/vault`, `/etc/vault.d`)
+5. Registers port 8201 with `semanage port`
+6. Builds and installs `vault_rhel9_fix.te` via `checkmodule` + `semodule_package` + `semodule -i`
 
-Suporta o argumento `--update`: busca AVCs novos no audit log desde a última modificação de `vault.te` e oferece adicioná-los à política via `audit2allow`.
+Supports the `--update` argument: looks for new AVCs in the audit log since `vault.te` was last modified and offers to add them to the policy via `audit2allow`.
 
 ### `policies/vault.te`
 
-Política SELinux principal, upstream HashiCorp. Define o domínio `vault_t` e as permissões base do processo Vault: acesso a arquivos de configuração, dados Raft, logs, sockets systemd e booleans de rede.
+Main SELinux policy, HashiCorp upstream. Defines the `vault_t` domain and the base permissions for the Vault process: access to config files, Raft data, logs, systemd sockets and network booleans.
 
-Contém o placeholder `#VERSION#` na primeira linha (`policy_module(vault, #VERSION#)`), substituído pelo `package.sh` antes do build.
+Contains the `#VERSION#` placeholder on the first line (`policy_module(vault, #VERSION#)`), replaced by `package.sh` before the build.
 
 ### `policies/vault.fc`
 
-File Context — mapeia caminhos do sistema operacional para tipos SELinux:
+File Context — maps operating-system paths to SELinux types:
 
-| Caminho             | Tipo SELinux          |
+| Path                | SELinux type          |
 | ------------------- | --------------------- |
 | `/usr/bin/vault`    | `vault_exec_t`        |
 | `/opt/vault/**`     | `vault_sys_content_t` |
@@ -59,74 +60,74 @@ File Context — mapeia caminhos do sistema operacional para tipos SELinux:
 
 ### `policies/vault.if`
 
-Interface SELinux — expõe macros para outros módulos referenciarem o domínio `vault_t`:
+SELinux interface — exposes macros for other modules to reference the `vault_t` domain:
 
-- `vault_domtrans`: permite transição de domínio para `vault_t`
-- `vault_exec`: permite executar o binário do Vault sem transição de domínio
+- `vault_domtrans`: allows a domain transition into `vault_t`
+- `vault_exec`: allows running the Vault binary without a domain transition
 
 ### `policies/vault_rhel9_fix.te`
 
-Módulo complementar com correções necessárias para RHEL 9. A política upstream (vault.te) foi escrita para RHEL 7/8 e não cobre comportamentos específicos do RHEL 9. Este módulo adiciona:
+Complementary module with fixes required for RHEL 9. The upstream policy (vault.te) was written for RHEL 7/8 and does not cover RHEL 9-specific behaviors. This module adds:
 
-| Fix | Problema                                                               | Solução                                                |
-| --- | ---------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1   | systemd não consegue ler `vault.env`                                   | `allow init_t vault_conf_t:file { read open getattr }` |
-| 1b  | Vault não consegue abrir `/etc/vault.d/`                               | `allow vault_t vault_conf_t:dir { getattr search }`    |
-| 1c  | Vault não consegue escrever snapshots Raft em `/opt/vault/data`        | Permissões de dir/file em `vault_sys_content_t`        |
-| 1d  | Vault não consegue escrever no audit log `/var/log/vault/`             | Permissões de dir/file em `vault_log_t`                |
-| 2   | Go usa `write()` em vez de `sendto()` no socket unix_dgram             | `allow vault_t self:unix_dgram_socket write`           |
-| 3   | `sd_notify` falha — socket systemd tem tipo `init_var_run_t` no RHEL 9 | Permissões em `init_t` e `init_var_run_t`              |
-| 4   | Go runtime não consegue ler cgroups v2 (`cpu.max`)                     | `allow vault_t cgroup_t:file { read open getattr }`    |
-| 5   | Vault não consegue escrever no socket rsyslog (`syslogd_var_run_t`)    | `allow vault_t syslogd_var_run_t:sock_file write`      |
-| 6   | Vault Enterprise extrai libs CGO para `/tmp` em runtime                | Permissões completas de dir/file em `tmp_t`            |
-| 7   | Vault não consegue ler `/etc/hosts` e `/etc/resolv.conf`               | `allow vault_t net_conf_t:file { getattr read open }`  |
-| 8   | Go runtime não consegue abrir socket UDP para resolução DNS            | `allow vault_t self:udp_socket { create connect ... }` |
+| Fix | Problem                                                          | Solution                                               |
+| --- | --------------------------------------------------------------- | ------------------------------------------------------ |
+| 1   | systemd cannot read `vault.env`                                 | `allow init_t vault_conf_t:file { read open getattr }` |
+| 1b  | Vault cannot open `/etc/vault.d/`                               | `allow vault_t vault_conf_t:dir { getattr search }`    |
+| 1c  | Vault cannot write Raft snapshots in `/opt/vault/data`          | dir/file permissions on `vault_sys_content_t`          |
+| 1d  | Vault cannot write to the audit log `/var/log/vault/`           | dir/file permissions on `vault_log_t`                  |
+| 2   | Go uses `write()` instead of `sendto()` on the unix_dgram socket | `allow vault_t self:unix_dgram_socket write`           |
+| 3   | `sd_notify` fails — systemd socket has type `init_var_run_t` on RHEL 9 | permissions on `init_t` and `init_var_run_t`     |
+| 4   | Go runtime cannot read cgroups v2 (`cpu.max`)                   | `allow vault_t cgroup_t:file { read open getattr }`    |
+| 5   | Vault cannot write to the rsyslog socket (`syslogd_var_run_t`)  | `allow vault_t syslogd_var_run_t:sock_file write`      |
+| 6   | Vault Enterprise extracts CGO libs into `/tmp` at runtime       | full dir/file permissions on `tmp_t`                   |
+| 7   | Vault cannot read `/etc/hosts` and `/etc/resolv.conf`           | `allow vault_t net_conf_t:file { getattr read open }`  |
+| 8   | Go runtime cannot open a UDP socket for DNS resolution          | `allow vault_t self:udp_socket { create connect ... }` |
 
 ---
 
-## Como executar
+## How to run
 
-### Pré-requisitos
+### Prerequisites
 
 - RHEL 9
-- Acesso root
-- Vault instalado em `/usr/bin/vault` (o script não instala o Vault)
+- root access
+- Vault installed at `/usr/bin/vault` (the script does not install Vault)
 
-### Instalação
+### Installation
 
-Execute a partir da raiz do repositório:
+Run from the repository root:
 
 ```bash
 sudo bash selinux-config/package.sh
 ```
 
-Para especificar uma versão de módulo diferente de `0.0.1`:
+To specify a module version other than `0.0.1`:
 
 ```bash
 sudo HC_VERSION=2.1 bash selinux-config/package.sh
 ```
 
-### Verificação
+### Verification
 
-Após a instalação, confirme que ambos os módulos estão carregados:
+After installation, confirm that both modules are loaded:
 
 ```bash
 sudo semodule -lfull | grep vault
 ```
 
-Saída esperada:
+Expected output:
 
 ```
 200 vault             pp
 200 vault_rhel9_fix   pp
 ```
 
-### Atualizar política com novos AVCs
+### Update the policy with new AVCs
 
-Se o audit log registrar negações (`avc: denied`) após a instalação, adicione as permissões faltantes:
+If the audit log records denials (`avc: denied`) after installation, add the missing permissions:
 
 ```bash
 sudo bash selinux-config/vault.sh --update
 ```
 
-O script busca AVCs desde a última modificação de `vault.te`, exibe as regras geradas por `audit2allow` e pergunta se devem ser adicionadas à política antes de recompilar.
+The script looks for AVCs since `vault.te` was last modified, shows the rules generated by `audit2allow`, and asks whether to add them to the policy before rebuilding.

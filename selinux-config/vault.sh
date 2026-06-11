@@ -59,7 +59,7 @@ sepolicy manpage -p . -d vault_t
 # Labeling 8201
 /sbin/semanage port -a -t vault_cluster_port_t -p tcp 8201
 
-# Build e instalação do módulo vault_rhel9_fix (correções RHEL 9)
+# Build and install the vault_rhel9_fix module (RHEL 9 fixes)
 echo "Building and installing vault_rhel9_fix module"
 checkmodule -M -m -o vault_rhel9_fix.mod vault_rhel9_fix.te
 semodule_package -o vault_rhel9_fix.pp -m vault_rhel9_fix.mod

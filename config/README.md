@@ -1,18 +1,18 @@
 # config
 
-Arquivos de configuração HCL do Vault Enterprise, **um por nó**, organizados por ambiente.
-O Ansible (role `vault_install`) distribui o arquivo certo para cada nó como `/etc/vault.d/config.hcl`,
-conforme o mapeamento `vault_config_file` no inventory.
+Vault Enterprise HCL configuration files, **one per node**, organized by environment.
+Ansible (the `vault_install` role) distributes the right file to each node as `/etc/vault.d/config.hcl`,
+according to the `vault_config_file` mapping in the inventory.
 
-## Estrutura
+## Structure
 
 ```
 config/environments/
 ├── prod/
-│   ├── config-voter.hcl.example      # template voter (commitado)
-│   ├── config-nonvoter.hcl.example   # template non-voter (commitado)
-│   ├── config-voter-{1,2,3}.hcl      # nós reais (gitignored)
-│   └── config-nonvoter-{4,5,6}.hcl   # nós reais (gitignored)
+│   ├── config-voter.hcl.example      # voter template (committed)
+│   ├── config-nonvoter.hcl.example   # non-voter template (committed)
+│   ├── config-voter-{1,2,3}.hcl      # real nodes (gitignored)
+│   └── config-nonvoter-{4,5,6}.hcl   # real nodes (gitignored)
 ├── dr/
 │   ├── config-voter.hcl.example
 │   └── config-voter-{1,2,3}.hcl
@@ -23,29 +23,29 @@ config/environments/
 
 ## Voter vs Non-voter
 
-| Tipo | Conta para quorum | Diferença no HCL |
+| Type | Counts toward quorum | Difference in the HCL |
 |---|---|---|
-| **voter** | Sim | — |
-| **non-voter** | Não | `retry_join_as_non_voter = true` no bloco `storage "raft"` |
+| **voter** | Yes | — |
+| **non-voter** | No | `retry_join_as_non_voter = true` in the `storage "raft"` block |
 
-A topologia de produção espelha um datacenter VMware com 3 hosts físicos: 1 voter + 1 non-voter
-por AZ (3 AZs = 6 nós, 3 votos).
+The production topology mirrors a VMware datacenter with 3 physical hosts: 1 voter + 1 non-voter
+per AZ (3 AZs = 6 nodes, 3 votes).
 
-## Campos que mudam por nó
+## Fields that change per node
 
-- `api_addr`, `cluster_addr`, `listener.address`, `listener.cluster_address` → IP privado do nó
-- `storage.raft.node_id` → id único (`vault1`, `vault2`, ...)
-- `retry_join` → um bloco por peer do cluster, com o IP privado de cada nó
+- `api_addr`, `cluster_addr`, `listener.address`, `listener.cluster_address` → node's private IP
+- `storage.raft.node_id` → unique id (`vault1`, `vault2`, ...)
+- `retry_join` → one block per cluster peer, with each node's private IP
 
-Campos comuns (TLS, licença, telemetria) são idênticos entre os nós.
+Common fields (TLS, license, telemetry) are identical across nodes.
 
-## Uso
+## Usage
 
 ```bash
-# Criar o config real de cada nó a partir do template
+# Create each node's real config from the template
 cp config/environments/prod/config-voter.hcl.example \
    config/environments/prod/config-voter-1.hcl
-# Substituir <NODE_PRIVATE_IP>, <NODE_ID> e replicar os blocos retry_join
+# Replace <NODE_PRIVATE_IP>, <NODE_ID> and replicate the retry_join blocks
 ```
 
-Apenas os `*.hcl.example` são versionados; os `*.hcl` reais (com IPs) são gitignored.
+Only the `*.hcl.example` files are versioned; the real `*.hcl` files (with IPs) are gitignored.

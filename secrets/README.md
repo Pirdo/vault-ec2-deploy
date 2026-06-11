@@ -1,27 +1,21 @@
 # secrets
 
-Certificados TLS, chaves e licença do Vault. **Nada aqui é versionado** (exceto este README) —
-o conteúdo é distribuído manualmente para os nós pela role Ansible `vault_install`.
+Vault TLS certificates, keys and license. **Nothing here is versioned** (except this README) —
+the contents are distributed manually to the nodes by the Ansible `vault_install` role.
 
-## Arquivos esperados
+## Expected files
 
-| Arquivo                                  | Descrição                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `ca.pub`                                 | Certificado da CA que assina os certs do Vault (usado em `tls_client_ca_file` / `leader_ca_cert_file`). |
-| `vault-public.pub`                       | Certificado do servidor Vault — SAN DNS `vault.domain` (sem IP SAN).                                    |
-| `vault-private.key`                      | Chave privada do certificado do servidor.                                                               |
-| `vault.hclic`                            | Licença do Vault Enterprise.                                                                            |
-| `vault-public.pub` / `vault-private.key` | Par usado também como client cert na junção Raft (`leader_client_*`).                                   |
+| File                                     | Description                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ca.pub`                                 | CA certificate that signs the Vault certs (used in `tls_client_ca_file` / `leader_ca_cert_file`). |
+| `vault-public.pub`                       | Vault server certificate — DNS SAN `vault.domain` (no IP SAN).                                |
+| `vault-private.key`                      | Private key for the server certificate.                                                      |
+| `vault.hclic`                            | Vault Enterprise license.                                                                     |
+| `vault-public.pub` / `vault-private.key` | Pair also used as the client cert when joining Raft (`leader_client_*`).                      |
 
-## Onde são consumidos
+## Where they are consumed
 
-- **Ansible** — `vault_secrets_dir` (`group_vars/all.yml`) aponta para esta pasta; os certs e a
-  licença são copiados para `/etc/vault.d/` em cada nó.
-- **Configs HCL** (`config/environments/`) — referenciam os caminhos já no nó: `/etc/vault.d/ca.pub`,
+- **Ansible** — `vault_secrets_dir` (`group_vars/all.yml`) points to this folder; the certs and
+  license are copied to `/etc/vault.d/` on each node.
+- **HCL configs** (`config/environments/`) — reference the on-node paths: `/etc/vault.d/ca.pub`,
   `/etc/vault.d/vault-public.pub`, `/etc/vault.d/vault-private.key`, `/etc/vault.d/vault.hclic`.
-
-## Atenção
-
-- Nunca commitar nada além deste README — o `.gitignore` já protege (`secrets/*` + exceção).
-- Unseal keys e root tokens devem ficar criptografados (GPG) e armazenados fora do repositório.
-- O certificado precisa do SAN DNS `vault.domain` para a replicação DR funcionar (ver `DR.md`).
