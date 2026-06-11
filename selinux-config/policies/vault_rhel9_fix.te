@@ -1,0 +1,75 @@
+module vault_rhel9_fix 2.1;
+
+require {
+    type init_t;
+    type vault_conf_t;
+    type vault_sys_content_t;
+    type vault_log_t;
+    type vault_t;
+    type init_var_run_t;
+    type cgroup_t;
+    type syslogd_var_run_t;
+    type tmp_t;
+    type net_conf_t;
+    class file { read open getattr create write execute execute_no_trans unlink rename };
+    class unix_dgram_socket { write sendto };
+    class udp_socket { create connect bind getattr setattr getopt setopt sendto recvfrom read write ioctl shutdown };
+    class sock_file { write };
+    class dir { search write add_name create setattr rmdir remove_name getattr };
+    class lnk_file { read getattr };
+}
+
+# Fix 1: systemd pode ler vault.env (vault_conf_t)
+# Necessário porque vault.service usa EnvironmentFile=/etc/vault.d/vault.env
+allow init_t vault_conf_t:file { read open getattr };
+
+# Fix 1b: vault pode fazer stat/open do diretório /etc/vault.d (vault_conf_t:dir)
+# RHEL 9 exige getattr explícito no diretório — sem isso vault não consegue
+# ler seus próprios arquivos de config/licença em /etc/vault.d/
+allow vault_t vault_conf_t:dir { getattr search };
+
+# Fix 1c: vault pode gerenciar arquivos no diretório de dados Raft (/opt/vault/data)
+# vault_sys_content_t — RHEL 9 exige remove_name/add_name/write explícitos no dir
+# Necessário para escrever snapshots Raft (padrão: escreve .tmp, renomeia, remove)
+allow vault_t vault_sys_content_t:dir  { write add_name remove_name getattr search };
+allow vault_t vault_sys_content_t:file { create write open read getattr unlink rename };
+
+# Fix 1d: vault pode escrever no audit log (/var/log/vault/audit.log)
+# vault_log_t — sem essa permissão o audit device silenciosamente não grava
+allow vault_t vault_log_t:dir  { write add_name remove_name getattr search };
+allow vault_t vault_log_t:file { create write open read getattr unlink rename };
+
+# Fix 2: vault pode escrever no proprio socket unix_dgram apos connect()
+# Go usa write() em vez de sendto() para sd_notify — estava oculto por dontaudit
+allow vault_t self:unix_dgram_socket write;
+
+# Fix 3: vault pode notificar o systemd via /run/systemd/notify
+# O socket tem tipo init_var_run_t no RHEL 9 (nao initrc_var_run_t como em versoes antigas)
+allow vault_t init_t:unix_dgram_socket { write sendto };
+allow vault_t init_var_run_t:sock_file write;
+
+# Fix 4: Go runtime pode pesquisar e ler arquivos cgroup2 (ex: cpu.max)
+# RHEL 9 usa cgroup v2 por padrao; Go le limites de CPU do cgroup
+allow vault_t cgroup_t:dir search;
+allow vault_t cgroup_t:file { read open getattr };
+
+# Fix 5: vault pode escrever no socket do rsyslog (/run/rsyslog/socket)
+# No RHEL 9 o rsyslog usa syslogd_var_run_t, diferente do /dev/log coberto pela policy base
+allow vault_t syslogd_var_run_t:sock_file write;
+
+# Fix 6: gosnowflake-cgo — ciclo completo em /tmp
+# Vault Enterprise extrai bibliotecas CGO para /tmp e as carrega dinamicamente
+allow vault_t tmp_t:dir  { search write add_name create setattr rmdir remove_name getattr };
+allow vault_t tmp_t:file { create open read write execute execute_no_trans getattr unlink };
+allow vault_t tmp_t:lnk_file { read getattr };
+
+# Fix 7: vault pode ler arquivos de configuração de rede (/etc/hosts, /etc/resolv.conf)
+# net_conf_t — sem essa permissão o vault não consegue ler /etc/hosts nem resolver
+# hostnames via resolv.conf, causando falha na resolução DNS durante replicação DR
+allow vault_t net_conf_t:file { getattr read open };
+
+# Fix 8: vault pode criar e usar sockets UDP para resolução de nomes DNS
+# Necessário para replicação DR: o Go runtime abre UDP socket para resolver
+# o hostname do primary (ex: vault.domain) via systemd-resolved ([::1]:53)
+# mesmo quando a entrada existe em /etc/hosts
+allow vault_t self:udp_socket { create connect bind getattr setattr getopt setopt sendto recvfrom read write ioctl shutdown };
