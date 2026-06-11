@@ -1,0 +1,37 @@
+---
+# ===========================================================
+# PREENCHER ANTES DE USAR
+# ===========================================================
+bastion_ip: "FILL_ME_IN"          # IP público do bastion host do ambiente
+
+# SSH via ProxyJump — Ansible roteia automaticamente pelo bastion
+ansible_user: ec2-user
+ansible_ssh_private_key_file: "~/.ssh/id_ed25519"
+# ansible_ssh_common_args é definido em cada inventory com o IP literal do bastion
+# (variável interpolada aqui não é resolvida com o valor do inventory)
+
+# ===========================================================
+# SELinux
+# ===========================================================
+vault_selinux_version: "1.0.0"
+
+# Caminhos no controlador (MacBook) — relativos ao diretório do playbook
+vault_selinux_source_dir: "{{ playbook_dir }}/../../selinux-config/policies"
+vault_selinux_packages_dir: "{{ playbook_dir }}/../files/selinux-packages/selinux-pkgs"
+
+# Caminhos nos nós remotos
+vault_selinux_build_dir: "/opt/vault-selinux-build"
+vault_selinux_packages_remote: "/tmp/selinux-pkgs"
+
+# ===========================================================
+# Vault
+# ===========================================================
+vault_rpm_path: "{{ playbook_dir }}/../files/vault-enterprise.rpm"
+vault_secrets_dir: "{{ playbook_dir }}/../../secrets"
+vault_config_base_dir: "{{ playbook_dir }}/../../config/environments"
+
+# Caminhos nos nós
+vault_config_dir: "/etc/vault.d"
+vault_data_dir: "/opt/vault/data"
+vault_log_dir: "/var/log/vault"
+vault_install_dir: "/etc/vault"
