@@ -1,0 +1,52 @@
+# Template de config de nó NON-VOTER — ambiente production (EXEMPLO)
+#
+# Crie um arquivo por nó non-voter listado no inventory, ex:
+#   cp config-nonvoter.hcl.example config-nonvoter-4.hcl
+#
+# Idêntico ao template voter, exceto pela linha:
+#   retry_join_as_non_voter = true
+# que faz este nó entrar no cluster sem direito a voto (não conta para quorum).
+#
+# Substitua os placeholders:
+#   <NODE_PRIVATE_IP> — IP privado deste nó (obter via terraform output)
+#   <NODE_ID>         — id único do nó no cluster Raft (ex: vault4, vault5, ...)
+#
+# O bloco retry_join deve ser repetido uma vez para CADA nó voter do cluster,
+# apontando para o IP privado de cada peer.
+
+api_addr = "https://<NODE_PRIVATE_IP>:8200"
+cluster_addr = "https://<NODE_PRIVATE_IP>:8201"
+ui = true
+disable_mlock = true
+
+license_path = "/etc/vault.d/vault.hclic"
+
+listener "tcp" {
+  address     = "<NODE_PRIVATE_IP>:8200"
+  cluster_address = "<NODE_PRIVATE_IP>:8201"
+  tls_client_ca_file = "/etc/vault.d/ca.pub"
+  tls_cert_file = "/etc/vault.d/vault-public.pub"
+  tls_key_file  = "/etc/vault.d/vault-private.key"
+}
+
+storage "raft" {
+  path    = "/opt/vault/data"
+  node_id = "<NODE_ID>"
+  autopilot_redundancy_zone = "zone1"
+
+  retry_join_as_non_voter = true
+
+  # Repita um bloco retry_join para cada nó voter do cluster.
+  retry_join {
+    leader_api_addr     = "https://<PEER_PRIVATE_IP>:8200"
+    leader_ca_cert_file = "/etc/vault.d/ca.pub"
+    leader_client_cert_file = "/etc/vault.d/vault-public.pub"
+    leader_client_key_file  = "/etc/vault.d/vault-private.key"
+    leader_tls_servername = "vault.domain"
+  }
+}
+
+telemetry {
+  disable_hostname = true
+  prometheus_retention_time = "12h"
+}
