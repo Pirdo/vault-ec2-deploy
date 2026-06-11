@@ -1,0 +1,31 @@
+---
+# Inventário: ambiente nonprod (EXEMPLO)
+#
+# Copie para nonprod.yml e preencha os valores reais:
+#   cp inventory/nonprod.yml.example inventory/nonprod.yml
+#
+# - bastion_ip:   IP público do bastion nonprod
+# - ansible_host: IP privado de cada nó — obter via 'terraform output'
+#                 no environment terraform/environments/nonprod
+#
+# Pré-requisito: copiar artefatos do bastion para o MacBook (ver README)
+#   scp -r ec2-user@<BASTION_IP>:/tmp/selinux-pkgs/ ansible/files/selinux-packages/
+#   scp ec2-user@<BASTION_IP>:/tmp/vault-enterprise.rpm ansible/files/
+
+all:
+    vars:
+        bastion_ip: '203.0.113.10' # substituir pelo IP público do bastion nonprod
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o ProxyCommand='ssh -i ~/.ssh/id_ed25519 -W %h:%p -o StrictHostKeyChecking=no ec2-user@203.0.113.10'"
+
+    hosts:
+        vault-nonprod-1:
+            ansible_host: 10.2.1.10 # IP privado — obter via terraform output
+            vault_config_file: 'nonprod/config-voter-1.hcl'
+
+        vault-nonprod-2:
+            ansible_host: 10.2.2.10 # IP privado — obter via terraform output
+            vault_config_file: 'nonprod/config-voter-2.hcl'
+
+        vault-nonprod-3:
+            ansible_host: 10.2.3.10 # IP privado — obter via terraform output
+            vault_config_file: 'nonprod/config-voter-3.hcl'
