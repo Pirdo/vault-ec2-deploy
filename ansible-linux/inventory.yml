@@ -1,0 +1,7 @@
+---
+# Local inventory — a single target: the machine running the playbook.
+# No bastion, no SSH; the connection is local.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local

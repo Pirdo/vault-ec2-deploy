@@ -1,0 +1,37 @@
+---
+# Variables for the local-execution variant.
+#
+# This runs ON the Vault node itself, so all source paths resolve against the
+# repository (which must be present on the machine). The SELinux RPMs and the
+# Vault Enterprise RPM are reused from ../ansible-external/files (same artifacts
+# as the bastion variant) — no need to duplicate them here.
+
+# Which pre-built config THIS machine uses (relative to vault_config_base_dir).
+# Set it to the config matching this node's role/IP, e.g. prod/config-voter-1.hcl
+vault_config_file: "nonprod/config-voter-1.hcl"
+
+# ===========================================================
+# SELinux
+# ===========================================================
+vault_selinux_version: "1.0.0"
+
+# Paths resolved against the repo
+vault_selinux_source_dir: "{{ playbook_dir }}/../../selinux-config/policies"
+vault_selinux_packages_dir: "{{ playbook_dir }}/../../ansible-external/files/selinux-packages/selinux-pkgs"
+
+# Build/staging paths on the machine
+vault_selinux_build_dir: "/opt/vault-selinux-build"
+vault_selinux_packages_remote: "/tmp/selinux-pkgs"
+
+# ===========================================================
+# Vault
+# ===========================================================
+vault_rpm_path: "{{ playbook_dir }}/../../ansible-external/files/vault-enterprise.rpm"
+vault_secrets_dir: "{{ playbook_dir }}/../../secrets"
+vault_config_base_dir: "{{ playbook_dir }}/../../config/environments"
+
+# Paths on the machine
+vault_config_dir: "/etc/vault.d"
+vault_data_dir: "/opt/vault/data"
+vault_log_dir: "/var/log/vault"
+vault_install_dir: "/etc/vault"

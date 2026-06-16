@@ -1,0 +1,31 @@
+---
+# Playbook 02 (local) — Vault Enterprise installation and configuration
+#
+# Same as ansible/playbooks/02-vault.yml, but runs ON the node itself
+# (connection: local) instead of over SSH through a bastion.
+#
+# What it does (via the reused vault_install role):
+#   - Creates the vault user/group and directories
+#   - Installs the Vault Enterprise RPM (offline, from ../ansible/files)
+#   - Distributes TLS certificates and license from secrets/
+#   - Installs the per-node config selected by vault_config_file (group_vars/all.yml)
+#   - Configures vault.env and vault.service, then enables/starts the service
+#
+# Prerequisites:
+#   1. Run 01-selinux.yml first
+#   2. Set vault_config_file in group_vars/all.yml to THIS machine's config
+#   3. secrets/ contains ca.pub, vault-public.pub, vault-private.key, vault.hclic
+#
+# Usage (from inside ansible-linux/, as a sudo-capable user):
+#   ansible-playbook -i inventory.yml playbooks/02-vault.yml --ask-become-pass
+#   # or, if already root:
+#   ansible-playbook -i inventory.yml playbooks/02-vault.yml
+
+- name: Install and configure Vault Enterprise (local)
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+
+  roles:
+    - vault_install

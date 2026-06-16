@@ -1,0 +1,29 @@
+---
+# Playbook 01 (local) — SELinux policies for Vault Enterprise on RHEL 9
+#
+# Same as ansible/playbooks/01-selinux.yml, but runs ON the node itself
+# (connection: local) instead of over SSH through a bastion.
+#
+# What it does (via the reused vault_selinux role):
+#   - Installs the SELinux build packages from the offline RPMs
+#   - Builds and installs the HashiCorp base policy (vault.pp)
+#   - Builds and installs the vault_rhel9_fix module
+#   - Labels port 8201 and runs restorecon on the Vault directories
+#
+# Prerequisites:
+#   - Run this directly on the target RHEL 9 machine
+#   - The repository is present on the machine (policies, RPMs under ../ansible/files)
+#
+# Usage (from inside ansible-linux/, as a sudo-capable user):
+#   ansible-playbook -i inventory.yml playbooks/01-selinux.yml --ask-become-pass
+#   # or, if already root:
+#   ansible-playbook -i inventory.yml playbooks/01-selinux.yml
+
+- name: Install SELinux policies for Vault Enterprise (local)
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+
+  roles:
+    - vault_selinux
