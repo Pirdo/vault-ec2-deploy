@@ -13,11 +13,11 @@ terraform.tfvars
 .terraform/
 
 # Ansible — real inventories (commit only *.example)
-ansible/inventory/*.yml
+ansible-external/inventory/*.yml
 
 # Vault — real per-node configs (commit only *.example)
 config/environments/**/*.hcl
 
-# Binaries — fetch from the bastion (see ansible/README.md)
-ansible/files/vault-enterprise.rpm
-ansible/files/selinux-packages/selinux-pkgs/*.rpm
+# Binaries — fetch from the bastion (see ansible-external/README.md)
+ansible-external/files/vault-enterprise.rpm
+ansible-external/files/selinux-packages/selinux-pkgs/*.rpm
