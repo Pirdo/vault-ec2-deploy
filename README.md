@@ -1,7 +1,9 @@
 # vault-ec2-deploy
 
-Infrastructure to simulate on-premise Vault Enterprise (VMware) using AWS EC2 —
-three clusters (production, DR, nonprod) provisioned with Terraform and configured with Ansible.
+Infrastructure and configuration to deploy Vault Enterprise on RHEL 9 virtual machines —
+three clusters (production, DR, nonprod), provisioned with Terraform and configured with Ansible.
+The configuration (Ansible + SELinux) targets any RHEL 9 VM; the included Terraform provisions those
+VMs on AWS EC2 as the reference implementation.
 
 ## Components
 

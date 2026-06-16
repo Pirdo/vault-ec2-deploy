@@ -1,6 +1,8 @@
 # terraform
 
-AWS infrastructure provisioning for the three Vault clusters (production, DR, nonprod).
+Provisions the virtual machines for the three Vault clusters (production, DR, nonprod).
+This is the **AWS EC2** reference implementation — the VMs are EC2 instances; if you bring your own
+RHEL 9 VMs (VMware, bare metal, etc.), skip this layer and go straight to Ansible.
 Remote state in S3 + locking in DynamoDB (created by `bootstrap`).
 
 ## Structure

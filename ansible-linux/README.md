@@ -2,8 +2,8 @@
 
 Local-execution variant of the install playbooks: runs **inside the Vault node itself**
 (`connection: local`) instead of orchestrating over SSH through a bastion. Useful when you are
-already on the box (or on the real on-premise VMware RHEL host) and want to install SELinux + Vault
-without a control machine.
+already on the box (any RHEL 9 virtual machine) and want to install SELinux + Vault without a
+control machine.
 
 It is a thin wrapper: the playbooks here **reuse the connection-agnostic roles and artifacts** from
 [`../ansible-external/`](../ansible-external/README.md) — only the execution model (local vs SSH)

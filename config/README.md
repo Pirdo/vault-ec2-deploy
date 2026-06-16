@@ -23,13 +23,13 @@ config/environments/
 
 ## Voter vs Non-voter
 
-| Type | Counts toward quorum | Difference in the HCL |
-|---|---|---|
-| **voter** | Yes | — |
-| **non-voter** | No | `retry_join_as_non_voter = true` in the `storage "raft"` block |
+| Type          | Counts toward quorum | Difference in the HCL                                          |
+| ------------- | -------------------- | -------------------------------------------------------------- |
+| **voter**     | Yes                  | —                                                              |
+| **non-voter** | No                   | `retry_join_as_non_voter = true` in the `storage "raft"` block |
 
-The production topology mirrors a VMware datacenter with 3 physical hosts: 1 voter + 1 non-voter
-per AZ (3 AZs = 6 nodes, 3 votes).
+The production topology spreads across 3 Vault domains (availability zones or physical hosts):
+1 voter + 1 non-voter each (3 domains = 6 nodes, 3 votes).
 
 ## Fields that change per node
 

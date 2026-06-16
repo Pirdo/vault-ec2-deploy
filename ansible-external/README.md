@@ -1,7 +1,7 @@
 # ansible-external — Vault Enterprise on RHEL 9 (remote / via bastion)
 
-Playbooks to install Vault Enterprise on EC2 clusters (nonprod, production, DR) **from outside**,
-over SSH through the bastion (control machine → bastion → private nodes).
+Playbooks to install Vault Enterprise on RHEL 9 virtual-machine clusters (nonprod, production, DR)
+**from outside**, over SSH through the bastion (control machine → bastion → private nodes).
 
 > For running the **same install locally, on the node itself** (no SSH), use
 > [`ansible-linux/`](../ansible-linux/README.md) instead — it reuses the roles from here.
