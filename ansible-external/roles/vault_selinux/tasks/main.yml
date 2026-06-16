@@ -1,0 +1,137 @@
+---
+# Role: vault_selinux
+# Installs the SELinux policies required for Vault Enterprise to run
+# in enforcing mode on RHEL 9.
+#
+# Steps:
+#   1. Create the remote build directory
+#   2. Copy selinux-config/policies/ to the node
+#   3. Copy and install the SELinux packages via RPM (no internet)
+#   4. Replace the version placeholder in vault.te
+#   5. Build and install the HashiCorp base policy (vault.pp)
+#   6. Label port 8201
+#   7. Install the vault_rhel9_fix module (RHEL 9-specific fixes)
+#   8. Run restorecon
+
+- name: Create SELinux build directory
+  file:
+    path: "{{ vault_selinux_build_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Create staging directory for packages
+  file:
+    path: "{{ vault_selinux_packages_remote }}"
+    state: directory
+    mode: "0755"
+
+# ------------------------------------------------------------------
+# SELinux packages (no internet access — distributed from the MacBook)
+# ------------------------------------------------------------------
+- name: Copy SELinux packages to the node
+  copy:
+    src: "{{ vault_selinux_packages_dir }}/"
+    dest: "{{ vault_selinux_packages_remote }}/"
+    mode: "0644"
+
+- name: Install SELinux packages via rpm
+  shell: >
+    rpm -ivh --nodeps --replacepkgs
+    $(ls {{ vault_selinux_packages_remote }}/*.rpm | grep -v '\.i686\.rpm$')
+  register: rpm_install
+  changed_when: '"already installed" not in rpm_install.stdout'
+  failed_when: rpm_install.rc != 0 and "already installed" not in rpm_install.stdout
+
+# ------------------------------------------------------------------
+# HashiCorp base policy + vault_rhel9_fix
+# ------------------------------------------------------------------
+- name: Copy selinux-config/policies to the node
+  copy:
+    src: "{{ vault_selinux_source_dir }}/"
+    dest: "{{ vault_selinux_build_dir }}/"
+    mode: preserve
+    force: true
+
+- name: Replace the VERSION placeholder in vault.te
+  replace:
+    path: "{{ vault_selinux_build_dir }}/vault.te"
+    regexp: '#VERSION#'
+    replace: "{{ vault_selinux_version }}"
+
+- name: Build the vault.pp SELinux policy
+  command: make -f /usr/share/selinux/devel/Makefile vault.pp
+  args:
+    chdir: "{{ vault_selinux_build_dir }}"
+  register: make_result
+  changed_when: '"Nothing to be done" not in make_result.stdout'
+
+- name: Install the vault module (HashiCorp base policy)
+  command: semodule -i vault.pp
+  args:
+    chdir: "{{ vault_selinux_build_dir }}"
+
+- name: Label port 8201 as vault_cluster_port_t
+  command: semanage port -a -t vault_cluster_port_t -p tcp 8201
+  register: port_label
+  failed_when: >
+    port_label.rc != 0 and
+    "already defined" not in port_label.stderr and
+    "already been defined" not in port_label.stderr
+  changed_when: port_label.rc == 0
+
+# ------------------------------------------------------------------
+# vault_rhel9_fix module (RHEL 9-specific fixes)
+# ------------------------------------------------------------------
+- name: Build vault_rhel9_fix.te
+  command: >
+    checkmodule -M -m
+    -o {{ vault_selinux_build_dir }}/vault_rhel9_fix.mod
+    {{ vault_selinux_build_dir }}/vault_rhel9_fix.te
+
+- name: Package vault_rhel9_fix.pp
+  command: >
+    semodule_package
+    -o {{ vault_selinux_build_dir }}/vault_rhel9_fix.pp
+    -m {{ vault_selinux_build_dir }}/vault_rhel9_fix.mod
+
+- name: Install the vault_rhel9_fix module
+  command: semodule -i {{ vault_selinux_build_dir }}/vault_rhel9_fix.pp
+
+# ------------------------------------------------------------------
+# Apply the correct SELinux contexts on the Vault directories
+# ------------------------------------------------------------------
+- name: Apply SELinux contexts — /usr/bin/vault
+  command: restorecon -F -R -v /usr/bin/vault
+  failed_when: false
+
+- name: Apply SELinux contexts — /etc/vault.d
+  command: restorecon -F -R -v /etc/vault.d
+  failed_when: false
+
+- name: Apply SELinux contexts — /opt/vault
+  command: restorecon -F -R -v /opt/vault
+  failed_when: false
+
+- name: Apply SELinux contexts — /var/log/vault
+  command: restorecon -F -R -v /var/log/vault
+  failed_when: false
+
+# ------------------------------------------------------------------
+# Verification
+# ------------------------------------------------------------------
+- name: Check installed vault modules
+  command: semodule -lfull
+  register: semodule_list
+  changed_when: false
+
+- name: Confirm the vault module is present
+  assert:
+    that: '"vault" in semodule_list.stdout'
+    fail_msg: "vault module NOT found. Check the logs above."
+    success_msg: "vault module installed successfully."
+
+- name: Confirm the vault_rhel9_fix module is present
+  assert:
+    that: '"vault_rhel9_fix" in semodule_list.stdout'
+    fail_msg: "vault_rhel9_fix module NOT found. Check the logs above."
+    success_msg: "vault_rhel9_fix module installed successfully."
