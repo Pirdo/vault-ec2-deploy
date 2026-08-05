@@ -1,4 +1,4 @@
-module vault_rhel9_fix 2.1;
+module vault_rhel9_fix 2.4;
 
 require {
     type init_t;
@@ -11,11 +11,13 @@ require {
     type syslogd_var_run_t;
     type tmp_t;
     type net_conf_t;
+    type http_port_t;
     class file { read open getattr create write execute execute_no_trans unlink rename };
     class unix_dgram_socket { write sendto };
     class udp_socket { create connect bind getattr setattr getopt setopt sendto recvfrom read write ioctl shutdown };
+    class tcp_socket { name_connect };
     class sock_file { write };
-    class dir { search write add_name create setattr rmdir remove_name getattr };
+    class dir { search write add_name create setattr rmdir remove_name getattr rename };
     class lnk_file { read getattr };
 }
 
@@ -31,7 +33,21 @@ allow vault_t vault_conf_t:dir { getattr search };
 # Fix 1c: vault can manage files in the Raft data directory (/opt/vault/data)
 # vault_sys_content_t — RHEL 9 requires explicit remove_name/add_name/write on the dir
 # Needed to write Raft snapshots (pattern: write .tmp, rename, remove)
-allow vault_t vault_sys_content_t:dir  { write add_name remove_name getattr search };
+#
+# Raft snapshot temp entries (e.g. raft/snapshots/<id>.tmp) are themselves
+# DIRECTORIES, not files. remove_name only covers unlinking the entry from its
+# PARENT dir; deleting the directory object itself needs a separate 'rmdir' on
+# that object's own type. Without it, Vault's snapshot reaper AVCs on rmdir and
+# retries forever ("failed to reap snapshot: ... permission denied").
+#
+# 'rename' on the file class does NOT cover renaming a directory-typed object —
+# SELinux checks 'rename' per object class. After a full snapshot is streamed
+# in over the network (e.g. a follower catching up after its local Raft data
+# was wiped), Vault finalizes it by renaming the completed .tmp DIRECTORY into
+# its final name. Without 'rename' on the dir class, that finalize step AVCs
+# ("failed to move snapshot into place: ... permission denied"), which can
+# leave the node stuck retrying and unable to complete unseal/join.
+allow vault_t vault_sys_content_t:dir  { write add_name remove_name getattr search rmdir rename };
 allow vault_t vault_sys_content_t:file { create write open read getattr unlink rename };
 
 # Fix 1d: vault can write to the audit log (/var/log/vault/audit.log)
@@ -73,3 +89,15 @@ allow vault_t net_conf_t:file { getattr read open };
 # the primary's hostname (e.g. vault.domain) via systemd-resolved ([::1]:53)
 # even when the entry exists in /etc/hosts
 allow vault_t self:udp_socket { create connect bind getattr setattr getopt setopt sendto recvfrom read write ioctl shutdown };
+
+# Fix 9: vault can connect outbound to TCP port 80 (http_port_t)
+# Required for the EC2 instance-profile credential flow used by automated Raft
+# snapshots to S3 (aws_s3_bucket/aws_s3_kms_key with no static keys): the AWS
+# SDK's EC2 metadata provider fetches temporary credentials from the instance
+# metadata service (169.254.169.254) over HTTP on port 80, which SELinux
+# classifies as http_port_t regardless of destination address. Without this
+# rule the connect is denied and the SDK reports
+# "NoCredentialProviders: no valid providers in chain" — this is the SELinux
+# equivalent of the (non-persistent, per-boot-if-not-P) 'vault_outbound_http'
+# tunable in vault.te, applied unconditionally so it survives node replacement.
+allow vault_t http_port_t:tcp_socket name_connect;

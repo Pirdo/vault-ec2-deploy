@@ -11,7 +11,7 @@ Remote state in S3 + locking in DynamoDB (created by `bootstrap`).
 terraform/
 ├── bootstrap/         # State backend: S3 bucket + DynamoDB + KMS (run first)
 ├── environments/
-│   ├── production/    # 6 nodes (3 voters + 3 non-voters) — VPC 10.0.0.0/16
+│   ├── production/    # 6 nodes (3 voters + 3 non-voters) — VPC 10.0.0.0/16; snapshots.tf (S3 backups)
 │   ├── dr/            # 3 voter nodes — VPC 10.1.0.0/16 (peered with prod)
 │   └── nonprod/       # 3 voter nodes — VPC 10.2.0.0/16
 └── modules/
@@ -27,6 +27,7 @@ terraform/
 |---|---|
 | `bootstrap` | Creates the S3 bucket (versioned, SSE-KMS, no public access) and the DynamoDB lock table. Runs once, before everything else. |
 | `environments/<env>` | Composes the modules for an environment. Defines the VPC CIDR, AZs, node topology and instance types. Each one has its own `terraform.tfvars`. |
+| `environments/production/snapshots.tf` | S3 bucket + KMS key + IAM for Vault Enterprise automated Raft snapshots (production). The schedule is applied on the active node — see [DR.md](../DR.md#automated-snapshots-to-s3-production). |
 | `modules/networking` | Base network: VPC, 3 private + 3 public subnets, IGW, route tables and the bastion and node security groups. Sets up VPC peering via `peer_vpc_cidr`. |
 | `modules/bastion` | Jump host (the single SSH entry point) in a public subnet with an EIP. |
 | `modules/vault-cluster` | Vault node EC2 instances in private subnets, with dedicated EBS volumes for data (Raft) and logs. |

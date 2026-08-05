@@ -1,7 +1,7 @@
 ---
 # Playbook 01 (local) — SELinux policies for Vault Enterprise on RHEL 9
 #
-# Same as ansible/playbooks/01-selinux.yml, but runs ON the node itself
+# Same as ansible-external/playbooks/01-selinux.yml, but runs ON the node itself
 # (connection: local) instead of over SSH through a bastion.
 #
 # What it does (via the reused vault_selinux role):
@@ -12,7 +12,7 @@
 #
 # Prerequisites:
 #   - Run this directly on the target RHEL 9 machine
-#   - The repository is present on the machine (policies, RPMs under ../ansible/files)
+#   - The repository is present on the machine (policies, RPMs under ../ansible-external/files)
 #
 # Usage (from inside ansible-linux/, as a sudo-capable user):
 #   ansible-playbook -i inventory.yml playbooks/01-selinux.yml --ask-become-pass

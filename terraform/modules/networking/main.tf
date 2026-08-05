@@ -75,6 +75,23 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private[count.index].id
 }
 
+# S3 Gateway Endpoint — private subnets have no NAT/IGW route, so this is what
+# lets Vault nodes reach S3 (e.g. Raft automated snapshots) without internet
+# egress. Gateway endpoints for S3 are free and add a route via the AWS
+# backbone to the private route tables below.
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.this.id
+  service_name      = "com.amazonaws.${data.aws_region.current.name}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = aws_route_table.private[*].id
+
+  tags = merge(var.tags, {
+    Name = "${var.project_name}-${var.environment}-s3-endpoint"
+  })
+}
+
+data "aws_region" "current" {}
+
 # Bastion security group — SSH from admin CIDR only
 resource "aws_security_group" "bastion" {
   name        = "${var.project_name}-${var.environment}-bastion-sg"

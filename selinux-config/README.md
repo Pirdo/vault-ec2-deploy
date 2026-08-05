@@ -73,7 +73,7 @@ Complementary module with fixes required for RHEL 9. The upstream policy (vault.
 | --- | --------------------------------------------------------------- | ------------------------------------------------------ |
 | 1   | systemd cannot read `vault.env`                                 | `allow init_t vault_conf_t:file { read open getattr }` |
 | 1b  | Vault cannot open `/etc/vault.d/`                               | `allow vault_t vault_conf_t:dir { getattr search }`    |
-| 1c  | Vault cannot write Raft snapshots in `/opt/vault/data`          | dir/file permissions on `vault_sys_content_t`          |
+| 1c  | Vault cannot write Raft snapshots in `/opt/vault/data`, including removing (`rmdir`) or finalizing (`rename`) the temp snapshot **directories** (`raft/snapshots/<id>.tmp`) — the latter blocks a follower from finishing a full snapshot restore after catching up from empty | dir/file permissions on `vault_sys_content_t`, incl. `rmdir` and dir-class `rename` |
 | 1d  | Vault cannot write to the audit log `/var/log/vault/`           | dir/file permissions on `vault_log_t`                  |
 | 2   | Go uses `write()` instead of `sendto()` on the unix_dgram socket | `allow vault_t self:unix_dgram_socket write`           |
 | 3   | `sd_notify` fails — systemd socket has type `init_var_run_t` on RHEL 9 | permissions on `init_t` and `init_var_run_t`     |
@@ -82,6 +82,7 @@ Complementary module with fixes required for RHEL 9. The upstream policy (vault.
 | 6   | Vault Enterprise extracts CGO libs into `/tmp` at runtime       | full dir/file permissions on `tmp_t`                   |
 | 7   | Vault cannot read `/etc/hosts` and `/etc/resolv.conf`           | `allow vault_t net_conf_t:file { getattr read open }`  |
 | 8   | Go runtime cannot open a UDP socket for DNS resolution          | `allow vault_t self:udp_socket { create connect ... }` |
+| 9   | AWS SDK cannot reach the EC2 instance metadata service (port 80) — breaks the instance-profile credential flow used by automated Raft snapshots to S3 | `allow vault_t http_port_t:tcp_socket name_connect` |
 
 ---
 

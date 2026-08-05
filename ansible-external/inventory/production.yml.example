@@ -20,7 +20,7 @@ all:
     hosts:
         # AZ us-east-1a
         vault-prod-1:
-            ansible_host: 10.0.1.10 # private IP — get it via terraform output
+            ansible_host: 10.0.1.162 # private IP — get it via terraform output
             vault_config_file: 'prod/config-voter-1.hcl'
 
         vault-prod-2:

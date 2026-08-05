@@ -97,7 +97,30 @@ vault write sys/replication/dr/primary/secondary-token id="dr-cluster"
 
 Note the returned `wrapping_token`.
 
-### 1.3 — Enable the DR secondary on the DR cluster
+### 1.3 — Initialize and unseal the DR cluster (temporary keys)
+
+`sys/replication/dr/secondary/enable` is an authenticated write — it only works against a Vault that
+is already **unsealed**. Since the DR cluster hasn't been initialized yet, it needs a **throwaway**
+init just to reach that state. These keys are discarded a few steps later: enabling DR secondary mode
+replaces the cluster's seal configuration with production's, per HashiCorp's docs —
+
+> "Enabling replication will modify the secondary seal. If the secondary uses an auto seal, its
+> recovery configuration and keys will be replaced; if it uses shamir, its **seal configuration and
+> unseal keys will be replaced [with the primary's]**."
+> — [Replication support in Vault](https://developer.hashicorp.com/vault/docs/enterprise/replication)
+
+On the **DR cluster leader** (not yet initialized):
+
+```bash
+vault operator init -key-shares=1 -key-threshold=1 > /tmp/dr-throwaway-init.txt
+vault operator unseal <the-single-key-from-the-file-above>
+vault status        # Sealed: false — now the write below will succeed
+```
+
+> Don't bother with PGP/multiple holders here — this file and key are thrown away once Part 1.4
+> completes. `rm /tmp/dr-throwaway-init.txt` once you've moved on.
+
+### 1.4 — Enable the DR secondary on the DR cluster
 
 On the **DR cluster leader**, Vault will contact `vault.domain` to unwrap the token. The DR node must be able to resolve that hostname before running the command.
 
@@ -131,13 +154,45 @@ vault write sys/replication/dr/secondary/enable \
   ca_file="/etc/vault.d/ca.pub"
 ```
 
-### 1.4 — Verify
+This call replaces the DR cluster's seal configuration with production's. The throwaway key from 1.3
+no longer works either way.
+
+### 1.5 — Verify, then unseal the rest of the DR cluster
+
+**Check this node's status first** — it may come back already unsealed (Vault can apply the seal
+material it just received from production over the authenticated replication channel without a
+manual key entry), or it may come back `Sealed: true` and need a manual unseal like any other node:
+
+```bash
+vault status
+```
+
+- **`Sealed: false` already** → nothing to do here. Calling `vault operator unseal` on this node in
+  this state returns `path disabled in replication DR secondary mode` — that's expected, not an
+  error to chase; the endpoint simply doesn't apply since there's nothing to unseal. Skip straight to
+  the verification below.
+- **`Sealed: true`** → unseal it now, using **production's** GPG-encrypted unseal keys (the same
+  shares from [`INIT.md`](INIT.md#3-unseal-the-cluster) — decrypt and submit threshold of them):
+  ```bash
+  vault operator unseal $(cat keyshare1)
+  vault operator unseal $(cat keyshare2)
+  vault operator unseal $(cat keyshare3)
+  vault status        # Sealed: false
+  ```
+
+Then verify replication:
 
 ```bash
 # on DR
 vault read sys/replication/dr/status
 # expected: mode=secondary, state=stream-wals, connection_status=connected
 ```
+
+> **The remaining DR nodes** (the ones that never went through 1.3/1.4) are genuinely sealed and
+> uninitialized on their own — they didn't get anything over the replication channel yet. Unseal
+> each of them manually with production's keys, exactly as in
+> [`INIT.md` § 3.2](INIT.md#32-unseal-the-remaining-nodes-raft-followers). They join the DR cluster
+> automatically via their `retry_join` config once unsealed.
 
 ---
 
@@ -279,6 +334,86 @@ vault read sys/replication/dr/status
 vault read sys/replication/dr/status
 # expected: mode=primary, secondaries: [{id=prod-as-secondary, ...}]
 ```
+
+---
+
+## Automated snapshots to S3 (production)
+
+Production ships scheduled Raft snapshots to S3 using Vault Enterprise's native **automated integrated
+storage snapshots**. The S3 bucket, KMS key and IAM permissions are provisioned by Terraform
+(`terraform/environments/production/snapshots.tf`); the schedule below is applied once on the
+**active** node. Authentication uses the EC2 **instance profile** — no AWS keys are stored in Vault.
+
+> Refs: [automated snapshots](https://developer.hashicorp.com/vault/docs/enterprise/automated-integrated-storage-snapshots) ·
+> [API](https://developer.hashicorp.com/vault/api-docs/system/storage/raftautosnapshots) ·
+> [EC2 instance-profile auth](https://support.hashicorp.com/hc/en-us/articles/5646282630163)
+
+### 1. Get the Terraform outputs
+
+```bash
+cd terraform/environments/production
+terraform output snapshot_bucket_name snapshot_bucket_region snapshot_kms_key_id
+```
+
+### 2. (Optional) Operator policy
+
+Instead of the root token, a scoped policy is enough:
+
+```hcl
+# snapshot-admin.hcl
+path "sys/storage/raft/snapshot-auto/config/*" {
+  capabilities = ["create", "read", "update", "delete", "list"]
+}
+path "sys/storage/raft/snapshot-auto/status/*" {
+  capabilities = ["read"]
+}
+```
+```bash
+vault policy write snapshot-admin snapshot-admin.hcl
+```
+
+### 3. Configure the schedule (on the active node)
+
+On the production **active node** (post-unseal). Leave the AWS keys **empty** so Vault uses the EC2
+instance profile via the metadata service:
+
+```bash
+vault write sys/storage/raft/snapshot-auto/config/prod-hourly \
+  interval=1h \
+  retain=24 \
+  storage_type=aws-s3 \
+  path_prefix=production \
+  aws_s3_bucket=<snapshot_bucket_name> \
+  aws_s3_region=us-east-1 \
+  aws_s3_enable_kms=true \
+  aws_s3_kms_key=<snapshot_kms_key_id>
+```
+
+- `interval` / `retain` — tune to your RPO (e.g. `24h` / `30`).
+- `path_prefix` — folder within the bucket; `file_prefix` defaults to `vault-snapshot`.
+- Omitting `aws_access_key_id` / `aws_secret_access_key` makes Vault use the AWS metadata service
+  (the EC2 instance profile). Do **not** set static keys here.
+
+### 4. Verify
+
+```bash
+vault read sys/storage/raft/snapshot-auto/status/prod-hourly   # last/next snapshot, no error
+vault list sys/storage/raft/snapshot-auto/config
+aws s3 ls s3://<snapshot_bucket_name>/production/               # *.snap objects after the 1st interval
+```
+
+### Restore (drill)
+
+```bash
+aws s3 cp s3://<snapshot_bucket_name>/production/<file>.snap .
+vault operator raft snapshot restore <file>.snap               # on a target cluster
+```
+
+> **On-prem analog:** for a non-AWS S3 store (MinIO / ECS S3), add `aws_s3_endpoint=<url>` and
+> `aws_s3_force_path_style=true`. This setup targets real AWS S3.
+>
+> **Replication note:** snapshots run only on the active node, and each cluster needs its own config.
+> This runbook covers **production**; configure the DR cluster separately if you want DR snapshots.
 
 ---
 

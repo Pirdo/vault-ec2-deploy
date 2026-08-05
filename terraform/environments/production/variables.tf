@@ -30,3 +30,9 @@ variable "dr_private_route_table_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "snapshot_bucket_name" {
+  description = "Optional: override the auto-generated S3 bucket name for Vault Raft snapshots (must be globally unique)."
+  type        = string
+  default     = ""
+}

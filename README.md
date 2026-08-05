@@ -17,6 +17,7 @@ Each directory has its own README with details:
 | `config/` | Vault HCL configs, one file per node, per environment | [config/README.md](config/README.md) |
 | `selinux-config/` | SELinux policy to run Vault in enforcing mode on RHEL 9 | [selinux-config/README.md](selinux-config/README.md) |
 | `secrets/` | TLS certificates, keys and license (not versioned) | [secrets/README.md](secrets/README.md) |
+| `INIT.md` | Cluster init + PGP unseal + automated S3 snapshots | [INIT.md](INIT.md) |
 | `DR.md` | DR replication and failover operations guide | [DR.md](DR.md) |
 
 > **Two ways to run the install:** `ansible-external/` orchestrates the nodes remotely through the
@@ -52,4 +53,5 @@ Then:
 2. **Ansible** — install SELinux and Vault, either remotely
    ([ansible-external/README.md](ansible-external/README.md)) or locally on the node
    ([ansible-linux/README.md](ansible-linux/README.md))
-3. **Init / unseal / DR replication** — manual operations (see `DR.md`)
+3. **Init / unseal / automated S3 snapshots** — manual operations (see [INIT.md](INIT.md))
+4. **DR replication / failover** — manual operations (see [DR.md](DR.md))
